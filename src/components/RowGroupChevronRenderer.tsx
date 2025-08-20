@@ -98,7 +98,12 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
     if (!canExpand) return;
 
     node.setExpanded(!node.expanded);
-    api?.onGroupExpandedOrCollapsed(); // ✅ force grid refresh
+    // Force the grid to refresh this row so the Chevron sees the new expanded state
+    if (params?.api) {
+      params.api.refreshCells({ rowNodes: [node], force: true });
+    } else {
+      api?.refreshCells({ rowNodes: [node], force: true });
+    }
   };
 
   const getChildNodeIds = (parentNode: any): string[] => {

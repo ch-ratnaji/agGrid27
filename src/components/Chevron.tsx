@@ -8,10 +8,10 @@ interface ChevronProps extends React.SVGProps<SVGSVGElement> {
 const Chevron: React.FC<ChevronProps> = ({ direction = "right", className, ...props }) => {
   // Map direction → rotation
   const rotationMap: Record<string, string> = {
-    right: "rotate(0)",
-    down: "rotate(90)",
-    left: "rotate(180)",
-    up: "rotate(-90)",
+    right: "rotate(0deg)",
+    down: "rotate(90deg)",
+    left: "rotate(180deg)",
+    up: "rotate(-90deg)",
   };
 
   return (
