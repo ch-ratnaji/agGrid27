@@ -26,9 +26,28 @@ const CustomCheckboxRenderer: React.FC<ICellRendererParams> = ({ node, api }) =>
   }, [node]);
 
   const handleCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    event.stopPropagation(); // Prevent row click
     const isChecked = event.target.checked;
+    
     if (node) {
-      node.setSelected(isChecked);
+      // Set the selection for this specific node
+      node.setSelected(isChecked, false); // false = don't clear other selections
+      
+      // If this is a child node and we're unchecking it, 
+      // we need to uncheck the parent too
+      if (!isChecked && node.parent && node.parent.group) {
+        node.parent.setSelected(false, false);
+      }
+      
+      // If this is a group node, handle children selection
+      if (node.group && node.allLeafChildren) {
+        node.allLeafChildren.forEach((childNode: any) => {
+          childNode.setSelected(isChecked, false);
+        });
+      }
+      
+      // Update the local state immediately
+      setSelected(isChecked);
     }
   };
 
@@ -37,6 +56,7 @@ const CustomCheckboxRenderer: React.FC<ICellRendererParams> = ({ node, api }) =>
       type="checkbox"
       checked={selected}
       onChange={handleCheckboxChange}
+      onClick={(e) => e.stopPropagation()} // Prevent row selection on click
       style={{ margin: '0 8px' }}
     />
   );
@@ -130,7 +150,7 @@ const gridOptions = {
   groupIncludeTotalFooter: false,
   suppressRowClickSelection: true,
   rowSelection: 'multiple' as const,
-  groupSelectsChildren: true,
+  groupSelectsChildren: false, // Disable automatic child selection - we'll handle it manually
   groupSelectsFiltered: true,
   groupDisplayType: 'groupRows' as const,
   
@@ -145,7 +165,7 @@ const gridOptions = {
   groupRowRenderer: 'agGroupCellRenderer',
   groupRowRendererParams: {
     suppressCount: false,
-    checkbox: true,
+    checkbox: false, // Disable built-in checkbox since we have custom one
     innerRenderer: (params: any) => {
       return params.value;
     },
@@ -156,11 +176,10 @@ const gridOptions = {
     minWidth: 300,
     cellRendererParams: {
       suppressCount: false,
-      checkbox: true,
+      checkbox: false, // Disable built-in checkbox
     },
-    checkboxSelection: true,
-    headerCheckboxSelection: true,
-    pinned: 'left',
+    checkboxSelection: false, // Disable default checkbox
+    headerCheckboxSelection: false, // Disable header checkbox for group column
   },
   
   // Enterprise sidebar
