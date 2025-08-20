@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Checkbox } from '@mui/material';
 // import Chevron from '../../../icons/Chevron';
 // Update the import path below to the correct location of your Chevron component:
@@ -23,6 +23,24 @@ interface RowGroupChevronRendererProps {
 
 const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params) => {
   const { node, value, checkbox } = params;
+
+  // keep local selected state so the checkbox reflects selection when grid selection
+  // changes externally (for example when header checkbox selects all rows)
+  const [selected, setSelected] = useState<boolean>(!!node?.isSelected && node.isSelected());
+
+  useEffect(() => {
+    if (!node) return;
+    const onSelectedChanged = () => {
+      setSelected(!!node.isSelected && node.isSelected());
+    };
+    // ag-Grid rowNode event
+    node.addEventListener('selectedChanged', onSelectedChanged);
+    // in case selection changed before listener attached
+    onSelectedChanged();
+    return () => {
+      node.removeEventListener('selectedChanged', onSelectedChanged);
+    };
+  }, [node]);
 
   const isGroupNode = node?.group;
   const canExpand = isGroupNode && node?.allChildrenCount > 0;
@@ -115,21 +133,21 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params)
   if (!isGroupNode) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        {showCheckbox && (
-          <Checkbox
-            checked={node?.isSelected() === true}
-            indeterminate={node?.isSelected() === null}
-            onChange={handleCheckboxChange}
-            size="small"
-            sx={{
-              padding: 0,
-              color: '#0071E9',
-              '&.Mui-checked': { color: '#0071E9' }
-            }}
-          />
-        )}
-        <span>{value}</span>
-      </div>
+          {showCheckbox && (
+            <Checkbox
+              checked={selected === true}
+              indeterminate={selected === null}
+              onChange={handleCheckboxChange}
+              size="small"
+              sx={{
+                padding: 0,
+                color: '#0071E9',
+                '&.Mui-checked': { color: '#0071E9' }
+              }}
+            />
+          )}
+          <span>{value}</span>
+        </div>
     );
   }
 
@@ -145,8 +163,8 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params)
       )}
       {showCheckbox && (
         <Checkbox
-          checked={node?.isSelected() === true}
-          indeterminate={node?.isSelected() === null}
+          checked={selected === true}
+          indeterminate={selected === null}
           onChange={handleCheckboxChange}
           size="small"
           sx={{

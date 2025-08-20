@@ -11,8 +11,8 @@ const InboxGrid = () => {
   const gridStyle = useMemo(() => ({ height: '100%', width: '100%' }), []);
   const [rowData, setRowData] = useState();
   const [columnDefs, setColumnDefs] = useState([
-    { field: 'year', rowGroup: true, hide: true, cellStyle: { paddingLeft: '24px' } },
     { field: 'country', rowGroup: true, hide: true },
+    { field: 'year', rowGroup: true, hide: true, cellStyle: { paddingLeft: '24px' } },
   { field: 'athlete' },
     { field: 'sport' },
     { field: 'gold' },
@@ -76,6 +76,9 @@ const InboxGrid = () => {
           defaultColDef={defaultColDef}
           autoGroupColumnDef={autoGroupColumnDef}
           groupDisplayType={'singleColumn'}
+          rowSelection={'multiple'}
+          groupSelectsChildren={true}
+            isRowSelectable={(node: any) => !node.group}
           animateRows={true}
           onGridReady={onGridReady}
           components={{ rowGroupChevronRenderer: RowGroupChevronRenderer }}
