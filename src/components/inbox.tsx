@@ -1,46 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import 'ag-grid-enterprise';
 import 'ag-grid-community/dist/styles/ag-grid.css';
 import 'ag-grid-community/dist/styles/ag-theme-alpine.css';
-import type { ColDef, ICellRendererParams } from 'ag-grid-enterprise';
-
-// Custom checkbox component that syncs with AG Grid selection
-const CustomCheckboxRenderer: React.FC<ICellRendererParams> = ({ node, api }) => {
-  // keep local selected state so the checkbox reflects selection when grid selection
-  // changes externally (for example when header checkbox selects all rows)
-  const [selected, setSelected] = useState<boolean>(!!node?.isSelected && node.isSelected());
-
-  useEffect(() => {
-    if (!node) return;
-    const onSelectedChanged = () => {
-      setSelected(!!node.isSelected && node.isSelected());
-    };
-    // ag-Grid rowNode event
-    node.addEventListener('selectedChanged', onSelectedChanged);
-    // in case selection changed before listener attached
-    onSelectedChanged();
-    return () => {
-      node.removeEventListener('selectedChanged', onSelectedChanged);
-    };
-  }, [node]);
-
-  const handleCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const isChecked = event.target.checked;
-    if (node) {
-      node.setSelected(isChecked);
-    }
-  };
-
-  return (
-    <input
-      type="checkbox"
-      checked={selected}
-      onChange={handleCheckboxChange}
-      style={{ margin: '0 8px' }}
-    />
-  );
-};
+import type { ColDef } from 'ag-grid-enterprise';
+import RowGroupChevronRenderer from './RowGroupChevronRenderer'; // Adjust path as needed
 
 // Nested data structure for proper grouping and expansion
 const defaultData = [
@@ -78,8 +42,11 @@ const columnDefs: ColDef[] = [
   {
     headerName: 'Select',
     width: 80,
+    cellRenderer: RowGroupChevronRenderer,
+    cellRendererParams: {
+      checkbox: true,
+    },
     checkboxSelection: false, // Disable default checkbox
-    cellRenderer: CustomCheckboxRenderer, // Use custom checkbox
     headerCheckboxSelection: true,
     pinned: 'left',
     suppressMenu: true,
@@ -108,20 +75,6 @@ const columnDefs: ColDef[] = [
   },
 ];
 
-const autoGroupColumnDef: ColDef = {
-  headerName: 'Row Group',
-  minWidth: 300,
-  cellRendererParams: {
-    suppressCount: false, // Show count in parentheses
-    innerRenderer: (params: any) => {
-      // Show the group value (item number) for group rows
-      return params.value;
-    },
-  },
-  checkboxSelection: true,
-  headerCheckboxSelection: true,
-};
-
 // Grid options for proper grouping and expand/collapse behavior with Enterprise features
 const gridOptions = {
   animateRows: true,
@@ -141,25 +94,19 @@ const gridOptions = {
   enableRangeHandle: true,
   enableFillHandle: true,
   
-  // Enhanced grouping with Enterprise
-  groupRowRenderer: 'agGroupCellRenderer',
-  groupRowRendererParams: {
-    suppressCount: false,
-    checkbox: true,
-    innerRenderer: (params: any) => {
-      return params.value;
-    },
-  },
+  // Enhanced grouping with Enterprise - Use RowGroupChevronRenderer
+  groupRowRenderer: RowGroupChevronRenderer,
   
   autoGroupColumnDef: {
     headerName: 'Row Group',
     minWidth: 300,
+    cellRenderer: RowGroupChevronRenderer,
     cellRendererParams: {
       suppressCount: false,
-      checkbox: true,
+      checkbox: false, // Disable checkbox here since we have separate Select column
     },
-    checkboxSelection: true,
-    headerCheckboxSelection: true,
+    checkboxSelection: false, // Disable default checkbox
+    headerCheckboxSelection: false, // Disable header checkbox here
     pinned: 'left',
   },
   
