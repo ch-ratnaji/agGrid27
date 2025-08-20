@@ -6,7 +6,7 @@ import Chevron from "./Chevron";
 import violationStyles from "./violationChevron.module.scss";
 
 interface RowGroupChevronRendererProps {
-  node: any;
+  node?: any;
   value: any;
   data: any;
   api: any;
@@ -50,6 +50,73 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
   params
 ) => {
   const { node, value, checkbox, api } = params;
+
+  // Header mode: ag-Grid will not pass a node for header components. When used as a
+  // header component we render a checkbox that controls selectAll/deselectAll and
+  // keeps the globalSelectionState in sync so cell-level checkboxes reflect changes.
+  const isHeader = !node;
+  // Keep globalSelectionState in sync with the grid's selection so built-in header
+  // checkbox (or any external selection change) updates our renderers' local state.
+  useEffect(() => {
+    if (!api) return;
+
+    const syncGlobalWithGrid = () => {
+      // Rebuild globalSelectionState from the grid selection
+      globalSelectionState.clear();
+      api.forEachNode((n: any) => {
+        const id = n.group ? `group_${n.key}` : `leaf_${n.data?.itemNumber}_${n.data?.rowGroup}`;
+        if (n.isSelected && n.isSelected()) {
+          globalSelectionState.set(id, true);
+        }
+      });
+      notifySelectionChange();
+    };
+
+    // Listen for grid selection changes
+    api.addEventListener?.('selectionChanged', syncGlobalWithGrid);
+    // initialize once
+    syncGlobalWithGrid();
+    return () => api.removeEventListener?.('selectionChanged', syncGlobalWithGrid);
+  }, [api]);
+  if (isHeader) {
+    const [headerChecked, setHeaderChecked] = useState<boolean>(false);
+
+    // Update headerChecked whenever selection changes in the grid
+    useEffect(() => {
+      const updateHeader = () => {
+        const total = api?.getDisplayedRowCount?.() ?? 0;
+        const selected = api?.getSelectedNodes?.()?.length ?? 0;
+        setHeaderChecked(total > 0 && selected === total);
+      };
+
+      api?.addEventListener?.('selectionChanged', updateHeader);
+      // initialize
+      updateHeader();
+      return () => api?.removeEventListener?.('selectionChanged', updateHeader);
+    }, [api]);
+
+    const handleHeaderChange = (e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
+      e.stopPropagation();
+      if (checked) {
+        api?.selectAll?.();
+      } else {
+        api?.deselectAll?.();
+      }
+
+      // Sync globalSelectionState to reflect the grid's selection model
+      api?.forEachNode?.((n: any) => {
+        const id = n.group ? `group_${n.key}` : `leaf_${n.data?.itemNumber}_${n.data?.rowGroup}`;
+        if (n.isSelected?.()) setNodeSelection(id, true);
+        else setNodeSelection(id, false);
+      });
+    };
+
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Checkbox checked={headerChecked} onChange={handleHeaderChange} size="small" sx={{ padding: 0, color: '#0071E9' }} />
+      </div>
+    );
+  }
 
   // Unique node ID
   const nodeId = node?.group

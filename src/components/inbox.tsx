@@ -39,29 +39,29 @@ const columnDefs: ColDef[] = [
     rowGroup: true,
     hide: true, // Hide the original column since we'll show it in the group column
   },
+//   {
+//   headerName: 'Select',
+//   width: 80,
+//   cellRendererSelector: (p) => (!p.node.group ? { component: RowGroupChevronRenderer, params: { checkbox: true } } : undefined),
+//   pinned: 'left',
+//   suppressMenu: true,
+//   sortable: false,
+//   filter: false,
+// },
   {
-  headerName: 'Select',
-  width: 80,
-  cellRendererSelector: (p) => (!p.node.group ? { component: RowGroupChevronRenderer, params: { checkbox: true } } : undefined),
-  pinned: 'left',
-  suppressMenu: true,
-  sortable: false,
-  filter: false,
-},
-  // {
-  //   headerName: 'Select',
-  //   width: 80,
-  //   cellRenderer: RowGroupChevronRenderer,
-  //   cellRendererParams: {
-  //     checkbox: true,
-  //   },
-  //   checkboxSelection: false, // Disable default checkbox
-  //   headerCheckboxSelection: true,
-  //   pinned: 'left',
-  //   suppressMenu: true,
-  //   sortable: false,
-  //   filter: false,
-  // },
+    headerName: 'Select',
+    width: 80,
+    cellRenderer: RowGroupChevronRenderer,
+    cellRendererParams: {
+      checkbox: true,
+    },
+    checkboxSelection: false, // Disable default checkbox
+    headerCheckboxSelection: true,
+    pinned: 'left',
+    suppressMenu: true,
+    sortable: false,
+    filter: false,
+  },
   {
     field: 'rowGroup',
     headerName: 'Row Group',
