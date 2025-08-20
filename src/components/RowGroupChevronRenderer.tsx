@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Checkbox } from '@mui/material';
-// import Chevron from '../../../icons/Chevron';
-// Update the import path below to the correct location of your Chevron component:
-import Chevron from './Chevron'; // <-- Adjust this path as needed
-// @ts-ignore: SCSS module declaration is missing/incorrect in generated d.ts
-import violationStyles from './violationChevron.module.scss';
+import React, { useEffect, useState, useCallback } from "react";
+import { Checkbox } from "@mui/material";
+// Adjust import to your Chevron icon component
+import Chevron from "./Chevron";
+// @ts-ignore: SCSS module declaration missing
+import violationStyles from "./violationChevron.module.scss";
 
 interface RowGroupChevronRendererProps {
   node: any;
@@ -21,161 +20,157 @@ interface RowGroupChevronRendererProps {
   checkbox?: boolean;
 }
 
-const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params) => {
+// ----------------------
+// Global selection state
+// ----------------------
+const globalSelectionState = new Map<string, boolean>();
+const selectionListeners = new Set<() => void>();
+
+const addSelectionListener = (listener: () => void) => {
+  selectionListeners.add(listener);
+};
+const removeSelectionListener = (listener: () => void) => {
+  selectionListeners.delete(listener);
+};
+const notifySelectionChange = () => {
+  selectionListeners.forEach((listener) => listener());
+};
+const setNodeSelection = (nodeId: string, selected: boolean) => {
+  if (selected) globalSelectionState.set(nodeId, true);
+  else globalSelectionState.delete(nodeId);
+  notifySelectionChange();
+};
+const isNodeSelected = (nodeId: string): boolean =>
+  globalSelectionState.has(nodeId);
+
+// ----------------------
+// Component
+// ----------------------
+const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
+  params
+) => {
   const { node, value, checkbox, api } = params;
 
-  // keep local selected state so the checkbox reflects selection when grid selection
-  // changes externally (for example when header checkbox selects all rows)
-  const [selected, setSelected] = useState<boolean>(!!node?.isSelected && node.isSelected());
+  // Unique node ID
+  const nodeId = node?.group
+    ? `group_${node.key}`
+    : `leaf_${node.data?.itemNumber}_${node.data?.rowGroup}`;
 
-  // Create a stable callback for selection change handling
-  const handleSelectionChange = useCallback(() => {
-    if (!node) return;
-    const isNodeSelected = !!node.isSelected && node.isSelected();
-    setSelected(isNodeSelected);
-  }, [node]);
+  const [selected, setSelected] = useState<boolean>(isNodeSelected(nodeId));
+  const [, force] = useState(0); // dummy state to force re-render
 
+  // 🔔 Re-render when groups open/close
   useEffect(() => {
-    if (!node) return;
-
-    // Set initial state
-    handleSelectionChange();
-
-    // Add event listener for selection changes
-    node.addEventListener('selectedChanged', handleSelectionChange);
-
-    // Also listen to global selection events for better sync
-    const onSelectionChanged = () => {
-      handleSelectionChange();
-    };
-
-    if (api) {
-      api.addEventListener('selectionChanged', onSelectionChanged);
-    }
-
+    const onRowGroupOpened = () => force((t) => t + 1);
+    api?.addEventListener("rowGroupOpened", onRowGroupOpened);
     return () => {
-      node.removeEventListener('selectedChanged', handleSelectionChange);
-      if (api) {
-        api.removeEventListener('selectionChanged', onSelectionChanged);
-      }
+      api?.removeEventListener("rowGroupOpened", onRowGroupOpened);
     };
-  }, [node, api, handleSelectionChange]);
+  }, [api]);
 
-  // Force update checkbox state when component re-renders
+  // Sync with global selection state
+  const handleGlobalSelectionChange = useCallback(() => {
+    setSelected(isNodeSelected(nodeId));
+  }, [nodeId]);
+
   useEffect(() => {
-    if (node) {
-      const currentSelected = !!node.isSelected && node.isSelected();
-      if (currentSelected !== selected) {
-        setSelected(currentSelected);
-      }
-    }
-  });
+    addSelectionListener(handleGlobalSelectionChange);
+    setSelected(isNodeSelected(nodeId));
+    return () => {
+      removeSelectionListener(handleGlobalSelectionChange);
+    };
+  }, [nodeId, handleGlobalSelectionChange]);
 
-  const isGroupNode = node?.group;
+  // Expansion state
+  const isGroupNode = !!node?.group;
   const canExpand = isGroupNode && node?.allChildrenCount > 0;
-  const isExpanded = node?.expanded;
+  const isExpanded = !!node?.expanded;
   const showCheckbox = checkbox !== false;
 
-  const handleChevronClick = (e: React.MouseEvent | React.KeyboardEvent) => {
+  // ----------------------
+  // Handlers
+  // ----------------------
+  const handleChevronClick = (
+    e: React.MouseEvent | React.KeyboardEvent
+  ) => {
     e.stopPropagation();
     e.preventDefault();
-    if (canExpand && node) {
-      const wasExpanded = node.expanded;
-      node.setExpanded(!wasExpanded);
-      if (params.api) {
-        params.api.refreshCells({ rowNodes: [node], force: true });
-      }
-    }
+    if (!canExpand) return;
+
+    node.setExpanded(!node.expanded);
+    api?.onGroupExpandedOrCollapsed(); // ✅ force grid refresh
   };
 
-  const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
+  const getChildNodeIds = (parentNode: any): string[] => {
+    if (!parentNode.allLeafChildren) return [];
+    return parentNode.allLeafChildren.map(
+      (child: any) =>
+        `leaf_${child.data?.itemNumber}_${child.data?.rowGroup}`
+    );
+  };
+
+  const handleCheckboxChange = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    checked: boolean
+  ) => {
     e.stopPropagation();
     if (!node) return;
 
     if (isGroupNode) {
-      // Group checkbox → bulk select/deselect all children
-      node.setSelected(checked, false, true);
-      if (node.allLeafChildren) {
-        node.allLeafChildren.forEach((childNode: any) => {
-          childNode.setSelected(checked, false, true);
-        });
-      }
+      // Group → bulk select
+      setNodeSelection(nodeId, checked);
+      const childIds = getChildNodeIds(node);
+      childIds.forEach((childId) => setNodeSelection(childId, checked));
     } else {
-      // Leaf checkbox → only update this row
-      node.setSelected(checked, false, true);
-      updateParentSelection(node);
+      // Leaf → only this row
+      setNodeSelection(nodeId, checked);
+      updateParentSelection();
     }
 
-    // Force refresh of all cells to ensure checkbox states sync
-    if (params.api) {
-      params.api.refreshCells({ force: true });
-    }
-
-    // Update local state immediately
-    setSelected(checked);
-  };
-
-  const updateParentSelection = (leafNode: any) => {
-    const parent = leafNode.parent;
-    if (parent && parent.group) {
-      const allChildren = parent.allLeafChildren || [];
-      const selectedChildren = allChildren.filter((child: any) => child.isSelected());
-      
-      if (selectedChildren.length === 0) {
-        parent.setSelected(false, false, true); // unselected
-      } else if (selectedChildren.length === allChildren.length) {
-        parent.setSelected(true, false, true); // fully selected
-      } else {
-        parent.setSelected(null, false, true); // indeterminate
-      }
-
-      if (parent.parent && parent.parent.group) {
-        updateParentSelection(parent);
-      }
+    // Sync with AG Grid selection
+    node.setSelected(checked, false, false);
+    if (isGroupNode && node.allLeafChildren) {
+      node.allLeafChildren.forEach((child: any) =>
+        child.setSelected(checked, false, false)
+      );
     }
   };
 
-  const renderGroupValue = () => {
-    const groupByChange = node?.rowGroupColumn
-      ? node.rowGroupColumn?.colDef?.headerName?.toLowerCase() === 'change'
-      : node?.parent?.rowGroupColumn?.colDef?.headerName?.toLowerCase() === 'change';
+  const updateParentSelection = () => {
+    if (!node?.parent?.group) return;
 
-    let displayValue = value;
-    if (Number(value) > 0 && groupByChange) {
-      displayValue = `+${value}`;
+    const parentNodeId = `group_${node.parent.key}`;
+    const childIds = getChildNodeIds(node.parent);
+    const selectedChildCount = childIds.filter((childId) =>
+      isNodeSelected(childId)
+    ).length;
+
+    if (selectedChildCount === 0) {
+      setNodeSelection(parentNodeId, false);
+    } else if (selectedChildCount === childIds.length) {
+      setNodeSelection(parentNodeId, true);
+    } else {
+      setNodeSelection(parentNodeId, false); // no partial selection
     }
-
-    return (
-      <span
-        aria-label={`${isExpanded ? 'expanded' : 'collapsed'}. Press ENTER key to ${isExpanded ? 'collapse' : 'expand'}`}
-        onClick={handleChevronClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            handleChevronClick(e);
-          }
-        }}
-        tabIndex={0}
-        style={{ cursor: 'pointer' }}
-      >
-        {displayValue}
-      </span>
-    );
   };
 
-  // Render for leaf nodes
+  // ----------------------
+  // Render
+  // ----------------------
+
+  // Leaf row
   if (!isGroupNode) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {showCheckbox && (
           <Checkbox
-            checked={selected === true}
-            indeterminate={selected === null}
+            checked={selected}
             onChange={handleCheckboxChange}
             size="small"
             sx={{
               padding: 0,
-              color: '#0071E9',
-              '&.Mui-checked': { color: '#0071E9' }
+              color: "#0071E9",
+              "&.Mui-checked": { color: "#0071E9" },
             }}
           />
         )}
@@ -184,30 +179,41 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params)
     );
   }
 
-  // Render for group nodes
+  // Group row
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {canExpand && (
         <Chevron
-          direction={isExpanded ? 'down' : 'right'}
+          key={isExpanded ? "open" : "closed"} // 🔑 remount on toggle
+          direction={isExpanded ? "down" : "right"}
           className={violationStyles.chevron}
           onClick={handleChevronClick}
+          aria-expanded={isExpanded}
         />
       )}
       {showCheckbox && (
         <Checkbox
-          checked={selected === true}
-          indeterminate={selected === null}
+          checked={selected}
           onChange={handleCheckboxChange}
           size="small"
           sx={{
             padding: 0,
-            color: '#0071E9',
-            '&.Mui-checked': { color: '#0071E9' }
+            color: "#0071E9",
+            "&.Mui-checked": { color: "#0071E9" },
           }}
         />
       )}
-      {renderGroupValue()}
+      <span
+        onClick={handleChevronClick}
+        onKeyDown={(e) => e.key === "Enter" && handleChevronClick(e)}
+        tabIndex={0}
+        style={{ cursor: canExpand ? "pointer" : "default" }}
+        aria-label={`${isExpanded ? "expanded" : "collapsed"}. Press ENTER to ${
+          isExpanded ? "collapse" : "expand"
+        }`}
+      >
+        {value}
+      </span>
     </div>
   );
 };
