@@ -29,91 +29,116 @@ const selectionListeners = new Set<() => void>();
 const addSelectionListener = (listener: () => void) => {
   selectionListeners.add(listener);
 };
+
 const removeSelectionListener = (listener: () => void) => {
   selectionListeners.delete(listener);
 };
+
 const notifySelectionChange = () => {
   selectionListeners.forEach((listener) => listener());
 };
+
 const setNodeSelection = (nodeId: string, selected: boolean) => {
   if (selected) globalSelectionState.set(nodeId, true);
   else globalSelectionState.delete(nodeId);
   notifySelectionChange();
 };
+
 const isNodeSelected = (nodeId: string): boolean =>
   globalSelectionState.has(nodeId);
+
+// Helper function to get all leaf node IDs
+const getAllLeafNodeIds = (api: any): string[] => {
+  const leafIds: string[] = [];
+  api?.forEachNode?.((node: any) => {
+    if (!node.group) {
+      leafIds.push(`leaf_${node.data?.itemNumber}_${node.data?.rowGroup}`);
+    }
+  });
+  return leafIds;
+};
+
+// Helper function to get all group node IDs
+const getAllGroupNodeIds = (api: any): string[] => {
+  const groupIds: string[] = [];
+  api?.forEachNode?.((node: any) => {
+    if (node.group) {
+      groupIds.push(`group_${node.key}`);
+    }
+  });
+  return groupIds;
+};
 
 // ----------------------
 // Component
 // ----------------------
-const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
-  params
-) => {
+const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params) => {
   const { node, value, checkbox, api } = params;
 
-  // Header mode: ag-Grid will not pass a node for header components. When used as a
-  // header component we render a checkbox that controls selectAll/deselectAll and
-  // keeps the globalSelectionState in sync so cell-level checkboxes reflect changes.
+  // Header mode: ag-Grid will not pass a node for header components
   const isHeader = !node;
-  // Keep globalSelectionState in sync with the grid's selection so built-in header
-  // checkbox (or any external selection change) updates our renderers' local state.
-  useEffect(() => {
-    if (!api) return;
 
-    const syncGlobalWithGrid = () => {
-      // Rebuild globalSelectionState from the grid selection
-      globalSelectionState.clear();
-      api.forEachNode((n: any) => {
-        const id = n.group ? `group_${n.key}` : `leaf_${n.data?.itemNumber}_${n.data?.rowGroup}`;
-        if (n.isSelected && n.isSelected()) {
-          globalSelectionState.set(id, true);
-        }
-      });
-      notifySelectionChange();
-    };
-
-    // Listen for grid selection changes
-    api.addEventListener?.('selectionChanged', syncGlobalWithGrid);
-    // initialize once
-    syncGlobalWithGrid();
-    return () => api.removeEventListener?.('selectionChanged', syncGlobalWithGrid);
-  }, [api]);
   if (isHeader) {
     const [headerChecked, setHeaderChecked] = useState<boolean>(false);
+    const [headerIndeterminate, setHeaderIndeterminate] = useState<boolean>(false);
 
-    // Update headerChecked whenever selection changes in the grid
+    // Update headerChecked whenever selection changes
     useEffect(() => {
       const updateHeader = () => {
-        const total = api?.getDisplayedRowCount?.() ?? 0;
-        const selected = api?.getSelectedNodes?.()?.length ?? 0;
-        setHeaderChecked(total > 0 && selected === total);
+        if (!api) return;
+        
+        const allLeafIds = getAllLeafNodeIds(api);
+        const selectedLeafCount = allLeafIds.filter(id => isNodeSelected(id)).length;
+        
+        if (selectedLeafCount === 0) {
+          setHeaderChecked(false);
+          setHeaderIndeterminate(false);
+        } else if (selectedLeafCount === allLeafIds.length) {
+          setHeaderChecked(true);
+          setHeaderIndeterminate(false);
+        } else {
+          setHeaderChecked(false);
+          setHeaderIndeterminate(true);
+        }
       };
 
-      api?.addEventListener?.('selectionChanged', updateHeader);
-      // initialize
-      updateHeader();
-      return () => api?.removeEventListener?.('selectionChanged', updateHeader);
+      addSelectionListener(updateHeader);
+      updateHeader(); // Initialize
+      
+      return () => {
+        removeSelectionListener(updateHeader);
+      };
     }, [api]);
 
     const handleHeaderChange = (e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
       e.stopPropagation();
+      
+      if (!api) return;
+      
+      // Get all node IDs
+      const allLeafIds = getAllLeafNodeIds(api);
+      const allGroupIds = getAllGroupNodeIds(api);
+      
       if (checked) {
-        api?.selectAll?.();
+        // Select all
+        allLeafIds.forEach(id => setNodeSelection(id, true));
+        allGroupIds.forEach(id => setNodeSelection(id, true));
       } else {
-        api?.deselectAll?.();
+        // Deselect all
+        allLeafIds.forEach(id => setNodeSelection(id, false));
+        allGroupIds.forEach(id => setNodeSelection(id, false));
       }
-
-      // Sync globalSelectionState to reflect the grid's selection model
-      api?.forEachNode?.((n: any) => {
-        const id = n.group ? `group_${n.key}` : `leaf_${n.data?.itemNumber}_${n.data?.rowGroup}`;
-        if (n.isSelected?.()) setNodeSelection(id, true);
-        else setNodeSelection(id, false);
-      });
     };
 
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Checkbox checked={headerChecked} onChange={handleHeaderChange} size="small" sx={{ padding: 0, color: '#0071E9' }} />
+        <Checkbox 
+          checked={headerChecked}
+          indeterminate={headerIndeterminate}
+          onChange={handleHeaderChange} 
+          size="small" 
+          sx={{ padding: 0, color: '#0071E9' }} 
+        />
       </div>
     );
   }
@@ -126,7 +151,7 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
   const [selected, setSelected] = useState<boolean>(isNodeSelected(nodeId));
   const [, force] = useState(0); // dummy state to force re-render
 
-  // 🔔 Re-render when groups open/close
+  // Re-render when groups open/close
   useEffect(() => {
     const onRowGroupOpened = () => force((t) => t + 1);
     api?.addEventListener("rowGroupOpened", onRowGroupOpened);
@@ -157,9 +182,7 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
   // ----------------------
   // Handlers
   // ----------------------
-  const handleChevronClick = (
-    e: React.MouseEvent | React.KeyboardEvent
-  ) => {
+  const handleChevronClick = (e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (!canExpand) return;
@@ -176,15 +199,11 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
   const getChildNodeIds = (parentNode: any): string[] => {
     if (!parentNode.allLeafChildren) return [];
     return parentNode.allLeafChildren.map(
-      (child: any) =>
-        `leaf_${child.data?.itemNumber}_${child.data?.rowGroup}`
+      (child: any) => `leaf_${child.data?.itemNumber}_${child.data?.rowGroup}`
     );
   };
 
-  const handleCheckboxChange = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    checked: boolean
-  ) => {
+  const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
     e.stopPropagation();
     if (!node) return;
 
@@ -197,14 +216,6 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
       // Leaf → only this row
       setNodeSelection(nodeId, checked);
       updateParentSelection();
-    }
-
-    // Sync with AG Grid selection
-    node.setSelected(checked, false, false);
-    if (isGroupNode && node.allLeafChildren) {
-      node.allLeafChildren.forEach((child: any) =>
-        child.setSelected(checked, false, false)
-      );
     }
   };
 
@@ -256,7 +267,7 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {canExpand && (
         <Chevron
-          key={isExpanded ? "open" : "closed"} // 🔑 remount on toggle
+          key={isExpanded ? "open" : "closed"}
           direction={isExpanded ? "down" : "right"}
           className={violationStyles.chevron}
           onClick={handleChevronClick}
@@ -288,6 +299,35 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (
       </span>
     </div>
   );
+};
+
+// Export functions to access selected items
+export const getSelectedItems = () => {
+  const selected: { groups: string[], leafs: Array<{itemNumber: string, rowGroup: string}> } = {
+    groups: [],
+    leafs: []
+  };
+  
+  globalSelectionState.forEach((_, nodeId) => {
+    if (nodeId.startsWith('group_')) {
+      selected.groups.push(nodeId.replace('group_', ''));
+    } else if (nodeId.startsWith('leaf_')) {
+      const parts = nodeId.replace('leaf_', '').split('_');
+      if (parts.length >= 2) {
+        selected.leafs.push({
+          itemNumber: parts[0],
+          rowGroup: parts.slice(1).join('_')
+        });
+      }
+    }
+  });
+  
+  return selected;
+};
+
+export const clearAllSelections = () => {
+  globalSelectionState.clear();
+  notifySelectionChange();
 };
 
 export default RowGroupChevronRenderer;

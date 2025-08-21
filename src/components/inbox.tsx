@@ -39,24 +39,19 @@ const columnDefs: ColDef[] = [
     rowGroup: true,
     hide: true, // Hide the original column since we'll show it in the group column
   },
-//   {
-//   headerName: 'Select',
-//   width: 80,
-//   cellRendererSelector: (p) => (!p.node.group ? { component: RowGroupChevronRenderer, params: { checkbox: true } } : undefined),
-//   pinned: 'left',
-//   suppressMenu: true,
-//   sortable: false,
-//   filter: false,
-// },
   {
     headerName: 'Select',
     width: 80,
     cellRenderer: RowGroupChevronRenderer,
+    headerComponent: RowGroupChevronRenderer, // Add header component
     cellRendererParams: {
       checkbox: true,
     },
-    checkboxSelection: false, // Disable default checkbox
-    headerCheckboxSelection: true,
+    headerComponentParams: {
+      checkbox: true,
+    },
+    checkboxSelection: false,
+    headerCheckboxSelection: false,
     pinned: 'left',
     suppressMenu: true,
     sortable: false,
@@ -90,10 +85,10 @@ const gridOptions = {
   groupDefaultExpanded: 0, // Start with all groups collapsed
   groupIncludeFooter: false,
   groupIncludeTotalFooter: false,
-  suppressRowClickSelection: true,
-  rowSelection: 'multiple' as const,
-  groupSelectsChildren: true,
-  groupSelectsFiltered: true,
+  suppressRowClickSelection: true, // Prevent row selection on click
+  rowSelection: 'none' as const, // Disable AG Grid's selection entirely
+  groupSelectsChildren: false, // Disable group selection behavior
+  groupSelectsFiltered: false, // Disable filtered selection behavior
   groupDisplayType: 'groupRows' as const,
   
   // Enterprise features
