@@ -18,6 +18,7 @@ interface RowGroupChevronRendererProps {
   formatValue: (value: any) => any;
   refreshCell: () => void;
   checkbox?: boolean;
+  headerText?: string; // Add headerText prop
 }
 
 // ----------------------
@@ -73,7 +74,7 @@ const getAllGroupNodeIds = (api: any): string[] => {
 // Component
 // ----------------------
 const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params) => {
-  const { node, value, checkbox, api } = params;
+  const { node, value, checkbox, api, headerText } = params;
 
   // Header mode: ag-Grid will not pass a node for header components
   const isHeader = !node;
@@ -139,6 +140,9 @@ const RowGroupChevronRenderer: React.FC<RowGroupChevronRendererProps> = (params)
           size="small" 
           sx={{ padding: 0, color: '#0071E9' }} 
         />
+        <span style={{ fontWeight: 600, color: '#333' }}>
+          {headerText || 'Select'}
+        </span>
       </div>
     );
   }

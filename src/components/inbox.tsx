@@ -40,15 +40,17 @@ const columnDefs: ColDef[] = [
     hide: true, // Hide the original column since we'll show it in the group column
   },
   {
-    headerName: 'Select',
-    width: 80,
+    headerName: 'Row Group',
+    width: 200,
     cellRenderer: RowGroupChevronRenderer,
     headerComponent: RowGroupChevronRenderer, // Add header component
     cellRendererParams: {
       checkbox: true,
+  headerText: 'Row Group',
     },
     headerComponentParams: {
       checkbox: true,
+      headerText: 'Row Group',
     },
     checkboxSelection: false,
     headerCheckboxSelection: false,
@@ -102,7 +104,7 @@ const gridOptions = {
   groupRowRenderer: RowGroupChevronRenderer,
   
   autoGroupColumnDef: {
-    headerName: 'Row Group',
+    headerName: 'Row Group', // This will show "Row Group" in the header
     minWidth: 300,
     cellRenderer: RowGroupChevronRenderer,
     cellRendererParams: {
@@ -112,6 +114,7 @@ const gridOptions = {
     checkboxSelection: false, // Disable default checkbox
     headerCheckboxSelection: false, // Disable header checkbox here
     pinned: 'left',
+    // Don't override headerComponent - let AG Grid show the default header with "Row Group" text
   },
   
   // Enterprise sidebar
